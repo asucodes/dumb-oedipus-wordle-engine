@@ -2,7 +2,7 @@
 
 solves wordle by burning the first 4 guesses on fixed openers, then ranking what's left.
 
-created by 1petaflop
+created by asucodes/1petaflop
 
 ## how it works
 
@@ -26,7 +26,7 @@ after that, the word list gets filtered:
 
 survivors get scored by positional letter frequency inside the remaining pool. high score = letters that show up a lot at those spots among candidates. pick the top one for guess 5. feed back results, same filter/rank for guess 6.
 
-that's it. no entropy trees, no hard-mode solver. just openers + filter + freq.
+v1 includes openers + filter + freq. might release v2 including entropy trees later. stay tuned ^_^
 
 ## run
 
