@@ -1,0 +1,6 @@
+wordle_engine
+wordle_engine.2
+*.o
+__pycache__/
+*.pyc
+.venv/

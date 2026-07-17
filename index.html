@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wordle Engine</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:      #141414;
+      --text:    #c8c8c8;
+      --dim:     #555555;
+      --mid:     #888888;
+      --bright:  #e8e8e8;
+      --white:   #f2f2f2;
+      --border:  #2e2e2e;
+      --red:     #b05050;
+      --amber:   #b08840;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Cascadia Code', 'Fira Code', 'Consolas', 'Menlo',
+                   'Courier New', monospace;
+      font-size: 14px;
+      line-height: 1.7;
+      overflow: hidden;
+    }
+
+    #terminal {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100%;
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 0 16px;
+    }
+
+    #output {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 0 8px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+    }
+
+    #output::-webkit-scrollbar        { width: 3px; }
+    #output::-webkit-scrollbar-thumb  { background: var(--border); }
+    #output::-webkit-scrollbar-track  { background: transparent; }
+
+    .line {
+      display: block;
+      white-space: pre;
+      min-height: 1.7em;
+    }
+
+    .s-normal  { color: var(--text); }
+    .s-dim     { color: var(--dim); }
+    .s-header  { color: var(--bright); font-weight: 600; }
+    .s-box     { color: var(--mid); }
+    .s-opener  { color: var(--bright); }
+    .s-label   { color: var(--bright); }
+    .s-section { color: var(--mid); }
+    .s-example { color: var(--dim); }
+    .s-confirm { color: var(--text); }
+    .s-info    { color: var(--mid); }
+    .s-error   { color: var(--red); }
+    .s-divider { color: var(--border); }
+    .s-credit  { color: var(--dim); }
+    .s-input   { color: var(--mid); }
+    .s-top     { color: var(--white); font-weight: 600; }
+    .s-rank    { color: var(--text); }
+    .score-num { color: var(--amber); }
+
+    #status-bar {
+      position: fixed;
+      top: 0; right: 0;
+      padding: 3px 10px;
+      font-size: 11px;
+      background: var(--bg);
+      border-left: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      z-index: 50;
+      color: var(--dim);
+    }
+    #status-bar.connected { color: var(--mid); }
+    #status-bar.error     { color: var(--red); }
+
+    #input-area {
+      display: none;
+      align-items: center;
+      padding: 8px 0 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    #input-prompt {
+      color: var(--mid);
+      white-space: pre;
+      flex-shrink: 0;
+    }
+
+    #user-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--white);
+      font-family: inherit;
+      font-size: inherit;
+      line-height: inherit;
+      caret-color: var(--text);
+    }
+
+    #user-input::placeholder { color: var(--dim); }
+
+    @keyframes blink { 50% { opacity: 0; } }
+    #cursor-block {
+      display: inline-block;
+      width: 0.55em;
+      height: 1em;
+      background: var(--mid);
+      vertical-align: text-bottom;
+      animation: blink 1.1s step-end infinite;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="status-bar" class="connecting">connecting...</div>
+
+  <div id="terminal">
+    <div id="output"></div>
+
+    <div id="input-area">
+      <span id="input-prompt">  &gt;&nbsp;</span>
+      <input id="user-input" type="text" autocomplete="off" spellcheck="false"
+             placeholder="type here..." />
+      <span id="cursor-block"></span>
+    </div>
+  </div>
+
+<script>
+const WS_URL = `ws://localhost:8765`;
+const output = document.getElementById('output');
+const inputArea = document.getElementById('input-area');
+const userInput = document.getElementById('user-input');
+const statusBar = document.getElementById('status-bar');
+const cursorBlock = document.getElementById('cursor-block');
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function renderRankLine(text, style) {
+  const div = document.createElement('div');
+  div.className = `line s-${style}`;
+  const m = text.match(/^(.*\(score:\s*)(\d+)(\).*)$/);
+  if (m) {
+    div.innerHTML =
+      escHtml(m[1]) +
+      `<span class="score-num">${escHtml(m[2])}</span>` +
+      escHtml(m[3]);
+  } else {
+    div.textContent = text;
+  }
+  return div;
+}
+
+function appendLine(text, style = 'normal') {
+  let div;
+  if (style === 'top' || style === 'rank') {
+    div = renderRankLine(text, style);
+  } else {
+    div = document.createElement('div');
+    div.className = `line s-${style}`;
+    div.textContent = text;
+  }
+  output.appendChild(div);
+  output.scrollTop = output.scrollHeight;
+}
+
+function showInput(hint) {
+  inputArea.style.display = 'flex';
+  cursorBlock.style.display = 'inline-block';
+  userInput.value = '';
+  userInput.focus();
+}
+
+function hideInput() {
+  inputArea.style.display = 'none';
+  cursorBlock.style.display = 'none';
+}
+
+let ws;
+
+function connect() {
+  ws = new WebSocket(WS_URL);
+
+  ws.onopen = () => {
+    statusBar.textContent = 'live';
+    statusBar.className = 'connected';
+  };
+
+  ws.onmessage = (event) => {
+    const msg = JSON.parse(event.data);
+
+    if (msg.type === 'line') {
+      hideInput();
+      appendLine(msg.text, msg.style || 'normal');
+    }
+    else if (msg.type === 'prompt') {
+      showInput(msg.hint || '');
+    }
+    else if (msg.type === 'done') {
+      hideInput();
+      appendLine('', 'dim');
+      appendLine('  --- Session ended. Refresh to play again. ---', 'dim');
+      statusBar.textContent = 'done';
+      statusBar.className = 'connecting';
+    }
+  };
+
+  ws.onerror = () => {
+    statusBar.textContent = 'connection error';
+    statusBar.className = 'error';
+    appendLine('  [ERROR] Could not connect to server. Is wordle_server.py running?', 'error');
+  };
+
+  ws.onclose = () => {
+    if (statusBar.className !== 'connecting') {
+      statusBar.textContent = 'disconnected';
+      statusBar.className = 'error';
+    }
+  };
+}
+
+userInput.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  const value = userInput.value;
+  appendLine(`  > ${value}`, 'input');
+  ws.send(JSON.stringify({ type: 'input', value }));
+  hideInput();
+});
+
+document.addEventListener('click', () => {
+  if (inputArea.style.display !== 'none') userInput.focus();
+});
+
+connect();
+</script>
+</body>
+</html>
