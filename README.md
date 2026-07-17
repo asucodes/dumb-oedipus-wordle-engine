@@ -1,4 +1,4 @@
-# wordle engine
+# dumb wordle engine written in C++
 
 solves wordle by burning the first 4 guesses on fixed openers, then ranking what's left.
 
