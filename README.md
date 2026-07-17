@@ -70,8 +70,8 @@ gray after openers is automatic. after guess 5 you type the gray letters yoursel
 |------|------|
 | `wordle_engine.cpp` | cli solver |
 | `wordle_server.py` | http + websocket frontend |
-| `index.html` | browser terminal ui |
-| `WordList.csv` | ~15k five-letter words, one per line |
+| `index.html` | browser terminal ui (optional) |
+| `WordList.csv` | ~15k five-letter words |
 
 ## notes
 
